@@ -1,0 +1,52 @@
+name: de-trastienda
+
+services:
+  origen:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-trastienda}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trastienda}
+      POSTGRES_DB: ${POSTGRES_DB:-trastienda}
+    command: ["postgres", "-c", "timezone=UTC", "-c", "fsync=off", "-c", "synchronous_commit=off",
+              "-c", "full_page_writes=off", "-c", "shared_buffers=256MB", "-c", "max_wal_size=2GB"]
+    ports:
+      - "127.0.0.1:${TRASTIENDA_PUERTO_ORIGEN:-47300}:5432"
+    volumes:
+      - origen-datos:/var/lib/postgresql
+    networks: [trastienda]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    image: de-trastienda:1.0
+    build: .
+    depends_on:
+      origen:
+        condition: service_healthy
+    environment:
+      TRASTIENDA_BD_USUARIO: ${POSTGRES_USER:-trastienda}
+      TRASTIENDA_BD_CLAVE: ${POSTGRES_PASSWORD:-trastienda}
+      TRASTIENDA_BD_NOMBRE: ${POSTGRES_DB:-trastienda}
+      TRASTIENDA_TOKEN: ${TRASTIENDA_TOKEN:-tk_prueba_trastienda_2026}
+      TRASTIENDA_DEFECTOS: ${TRASTIENDA_DEFECTOS:-si}
+      TRASTIENDA_INESTABLE: ${TRASTIENDA_INESTABLE:-no}
+    ports:
+      - "127.0.0.1:${TRASTIENDA_PUERTO_API:-47301}:8080"
+    volumes:
+      - ${TRASTIENDA_EXPORT:-../export}:/export
+    networks: [trastienda]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/salud', timeout=3)"]
+      interval: 3s
+      timeout: 4s
+      retries: 100
+
+volumes:
+  origen-datos:
+
+networks:
+  trastienda:
+    name: ${TRASTIENDA_RED:-de-trastienda}
